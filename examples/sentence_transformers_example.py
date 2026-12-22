@@ -46,9 +46,9 @@ def main():
     print(f"   Model loaded: {model}")
 
     print(f"\n2. Encoding {len(documents)} documents...")
-    start_time = time.time()
+    start_time = time.perf_counter()
     embeddings = model.encode(documents, show_progress_bar=True)
-    encode_time = time.time() - start_time
+    encode_time = time.perf_counter() - start_time
     print(f"   Encoding time: {encode_time:.2f} seconds")
     print(f"   Embedding dimension: {embeddings.shape[1]}")
 
@@ -56,7 +56,7 @@ def main():
     embeddings_list = [emb.tolist() for emb in embeddings]
 
     # Create vector store
-    store_path = "/tmp/semantic_vectors.vec"
+    store_path = os.path.join(tempfile.gettempdir(), "semantic_vectors.vec")
     print(f"\n3. Creating vector store at {store_path}...")
     VectorStore.create(store_path, embeddings_list)
     store = VectorStore.open(store_path)
@@ -64,10 +64,10 @@ def main():
 
     # Build HNSW index
     print("\n4. Building HNSW index...")
-    start_time = time.time()
+    start_time = time.perf_counter()
     index = HNSWIndex(store, m=16, ef_construction=100, metric="cosine")
     index.build()
-    build_time = time.time() - start_time
+    build_time = time.perf_counter() - start_time
     print(f"   Build time: {build_time:.2f} seconds")
 
     # Perform semantic queries
@@ -88,9 +88,9 @@ def main():
         query_embedding = model.encode([query])[0].tolist()
 
         # Search
-        start_time = time.time()
+        start_time = time.perf_counter()
         results = index.search(query_embedding, k=3, ef=50)
-        search_time = time.time() - start_time
+        search_time = time.perf_counter() - start_time
 
         print(f"Search time: {search_time * 1000:.2f} ms")
         print("Top 3 results:")

@@ -1,4 +1,4 @@
-use memmap2::{Mmap, MmapMut, MmapOptions};
+use memmap2::{Mmap, MmapOptions};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::path::Path;
@@ -156,7 +156,7 @@ impl VectorStore {
     }
 
     /// Iterator over all vectors
-    pub fn iter(&self) -> VectorStoreIter {
+    pub fn iter(&self) -> VectorStoreIter<'_> {
         VectorStoreIter {
             store: self,
             index: 0,
@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn test_create_and_open() {
-        let path = "/tmp/test_vectors.vec";
+        let path = &std::env::temp_dir().join("zero_copy_test_vectors.vec");
 
         // Create test data
         let vectors = vec![

@@ -1,11 +1,9 @@
 use crate::distance::{cosine_distance, l2_distance, DistanceMetric};
 use crate::vector_store::VectorStore;
-use parking_lot::RwLock;
 use rand::Rng;
-use std::cmp::Ordering;
+use std::cmp::{Ordering, Reverse};
 use std::collections::BinaryHeap;
 use std::sync::Arc;
-use ordered_float::OrderedFloat;
 
 /// A neighbor in the HNSW graph
 #[derive(Debug, Clone)]
@@ -93,7 +91,9 @@ impl HNSWIndex {
 
     /// Insert a vector into the index
     fn insert(&mut self, id: usize) {
-        let vector = self.vector_store.get(id).unwrap();
+        // Hold our own handle to the store so the graph can be changed while `vector` is borrowed
+        let store = Arc::clone(&self.vector_store);
+        let vector = store.get(id).unwrap();
         let level = self.random_level();
 
         // Find nearest neighbors at each layer
@@ -111,7 +111,7 @@ impl HNSWIndex {
 
             // Select M neighbors
             let m = if lc == 0 { self.m_max_0 } else { self.m };
-            nearest[lc] = self.select_neighbors(vector, candidates, m);
+            nearest[lc] = self.select_neighbors(candidates, m);
 
             // Add bidirectional links
             for neighbor in &nearest[lc] {
@@ -162,8 +162,10 @@ impl HNSWIndex {
     /// Search within a single layer
     fn search_layer(&self, query: &[f32], entry: usize, ef: usize, layer: usize) -> Vec<Neighbor> {
         let mut visited = vec![false; self.vector_store.len()];
+        // `Neighbor` orders nearest-first, so `candidates` pops the closest node to expand.
+        // `results` is reversed: its top is the farthest match, the one to drop when full.
         let mut candidates = BinaryHeap::new();
-        let mut results = BinaryHeap::new();
+        let mut results: BinaryHeap<Reverse<Neighbor>> = BinaryHeap::new();
 
         let entry_dist = self.distance(query, entry);
         let entry_neighbor = Neighbor {
@@ -172,13 +174,13 @@ impl HNSWIndex {
         };
 
         candidates.push(entry_neighbor.clone());
-        results.push(entry_neighbor);
+        results.push(Reverse(entry_neighbor));
         visited[entry] = true;
 
         while let Some(current) = candidates.pop() {
             // Check if current is farther than worst result
-            if let Some(worst) = results.peek() {
-                if current.distance > worst.distance {
+            if let Some(Reverse(worst)) = results.peek() {
+                if results.len() >= ef && current.distance > worst.distance {
                     break;
                 }
             }
@@ -195,9 +197,9 @@ impl HNSWIndex {
                             distance: dist,
                         };
 
-                        if results.len() < ef || dist < results.peek().unwrap().distance {
+                        if results.len() < ef || dist < results.peek().unwrap().0.distance {
                             candidates.push(neighbor.clone());
-                            results.push(neighbor);
+                            results.push(Reverse(neighbor));
 
                             if results.len() > ef {
                                 results.pop();
@@ -208,7 +210,7 @@ impl HNSWIndex {
             }
         }
 
-        let mut sorted_results: Vec<_> = results.into_iter().collect();
+        let mut sorted_results: Vec<_> = results.into_iter().map(|Reverse(n)| n).collect();
         sorted_results.sort_by(|a, b| {
             a.distance.partial_cmp(&b.distance).unwrap_or(Ordering::Equal)
         });
@@ -229,14 +231,8 @@ impl HNSWIndex {
     }
 
     /// Select best neighbors from candidates
-    fn select_neighbors(&self, query: &[f32], candidates: Vec<Neighbor>, m: usize) -> Vec<Neighbor> {
-        let mut selected = Vec::new();
-
-        for candidate in candidates.iter().take(m) {
-            selected.push(candidate.clone());
-        }
-
-        selected
+    fn select_neighbors(&self, candidates: Vec<Neighbor>, m: usize) -> Vec<Neighbor> {
+        candidates.into_iter().take(m).collect()
     }
 
     /// Prune neighbors to fit max connections
@@ -274,7 +270,6 @@ impl HNSWIndex {
     /// Generate random level for new node
     fn random_level(&self) -> usize {
         let mut rng = rand::thread_rng();
-        let ml = 1.0 / (self.m as f64).ln();
         let mut level = 0;
 
         while rng.gen::<f64>() < 0.5 && level < self.max_layers - 1 {
@@ -339,7 +334,7 @@ mod tests {
             vec![1.0, 0.0, 1.0],
         ];
 
-        let path = "/tmp/test_hnsw_vectors.vec";
+        let path = &std::env::temp_dir().join("zero_copy_test_hnsw_vectors.vec");
         VectorStore::create(path, &vectors).unwrap();
         let store = Arc::new(VectorStore::open(path).unwrap());
 

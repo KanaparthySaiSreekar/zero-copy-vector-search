@@ -4,7 +4,7 @@ A vector search library in Rust with Python bindings. Vectors stay in a memory-m
 
 ## How it works
 
-- **Storage:** vectors live in a simple binary `.vec` file (32-byte header, then raw `f32` values) opened with `mmap`. The operating system pages in only what a query touches.
+- **Storage:** vectors live in a simple binary `.vec` file (24-byte header, then raw `f32` values) opened with `mmap`. The operating system pages in only what a query touches.
 - **Index:** an HNSW graph for approximate nearest-neighbour search. The graph itself is kept in memory.
 - **Distance:** L2 and cosine, with AVX2/FMA code chosen at runtime and a scalar fallback.
 - **Python API:** built with PyO3 and maturin.
@@ -31,13 +31,14 @@ pip install maturin numpy
 maturin develop --release
 python examples/basic_usage.py
 pytest tests/
+cargo test
 ```
 
 ## Status
 
 Prototype.
 
-- **Known issue:** it does not compile at the moment. `src/lib.rs` uses the `Bound` API from PyO3 0.21, but `Cargo.toml` asks for PyO3 0.20.
+- It builds, and the tests pass. One checks the index against an exact search: at least 90% of the true 10 nearest neighbours must be found on random vectors.
 - No benchmarks yet. Figures in earlier versions of this README were not backed by a benchmark in the repository, so they have been removed.
 - The index is rebuilt each run; it is not saved to disk.
 

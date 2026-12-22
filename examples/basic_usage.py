@@ -8,6 +8,9 @@ This example demonstrates:
 4. Comparing with brute-force search
 """
 
+import os
+import tempfile
+
 import numpy as np
 import time
 from zero_copy_search import VectorStore, HNSWIndex, brute_force_search
@@ -29,7 +32,7 @@ def main():
     vectors_list = [vec.tolist() for vec in vectors]
 
     # Create vector store
-    store_path = "/tmp/example_vectors.vec"
+    store_path = os.path.join(tempfile.gettempdir(), "example_vectors.vec")
     print(f"2. Creating vector store at {store_path}...")
     VectorStore.create(store_path, vectors_list)
 
@@ -40,10 +43,10 @@ def main():
 
     # Build HNSW index
     print("\n4. Building HNSW index...")
-    start_time = time.time()
+    start_time = time.perf_counter()
     index = HNSWIndex(store, m=16, ef_construction=200, metric="l2")
     index.build()
-    build_time = time.time() - start_time
+    build_time = time.perf_counter() - start_time
     print(f"   Build time: {build_time:.2f} seconds")
     print(f"   Index stats: {index.stats()}")
 
@@ -53,17 +56,17 @@ def main():
 
     # HNSW search
     print(f"   a) HNSW search (approximate, k={k})...")
-    start_time = time.time()
+    start_time = time.perf_counter()
     hnsw_results = index.search(query, k=k, ef=50)
-    hnsw_time = time.time() - start_time
+    hnsw_time = time.perf_counter() - start_time
     print(f"      Search time: {hnsw_time * 1000:.2f} ms")
     print(f"      Top 5 results: {hnsw_results[:5]}")
 
     # Brute-force search for comparison
     print(f"\n   b) Brute-force search (exact, k={k})...")
-    start_time = time.time()
+    start_time = time.perf_counter()
     exact_results = brute_force_search(store, query, k=k, metric="l2")
-    exact_time = time.time() - start_time
+    exact_time = time.perf_counter() - start_time
     print(f"      Search time: {exact_time * 1000:.2f} ms")
     print(f"      Top 5 results: {exact_results[:5]}")
 

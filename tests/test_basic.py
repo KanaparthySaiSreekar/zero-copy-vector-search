@@ -126,6 +126,26 @@ def test_calculate_distance():
     assert abs(cos_dist - 1.0) < 1e-5  # Orthogonal vectors
 
 
+def test_hnsw_recall_matches_brute_force(temp_vector_file):
+    """HNSW should find nearly all of the true nearest neighbours."""
+    rng = np.random.default_rng(0)
+    vectors = rng.standard_normal((2000, 32)).astype(np.float32).tolist()
+    VectorStore.create(temp_vector_file, vectors)
+    store = VectorStore.open(temp_vector_file)
+    index = HNSWIndex(store, m=16, ef_construction=100, metric="l2")
+    index.build()
+
+    k = 10
+    hits = 0
+    queries = rng.standard_normal((50, 32)).astype(np.float32).tolist()
+    for query in queries:
+        exact = {i for i, _ in brute_force_search(store, query, k=k, metric="l2")}
+        found = {i for i, _ in index.search(query, k=k, ef=100)}
+        hits += len(exact & found)
+
+    assert hits / (k * len(queries)) > 0.9
+
+
 def test_hnsw_stats(temp_vector_file, sample_vectors):
     """Test HNSW index statistics."""
     VectorStore.create(temp_vector_file, sample_vectors)
